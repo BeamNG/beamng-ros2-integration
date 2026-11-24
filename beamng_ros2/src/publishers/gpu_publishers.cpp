@@ -59,6 +59,8 @@ BlobPublishFn make_pointcloud2(rclcpp::Node& node, const std::string& topic, con
 
     const uint32_t stride = sensor.blob_layout.point_stride > 0 ? sensor.blob_layout.point_stride : 12u;
     pointcloud_template.point_step = stride;
+    // The engine stores the LiDAR point count as a float in the last 4 bytes, overflowing point data overwrites it.
+    const bool has_count_trailer = sensor.layout == LayoutId::GpuLidar;
 
     if (sensor.blob_layout.format.empty() || sensor.blob_layout.format == "xyz_float32") {
         sensor_msgs::msg::PointField fx, fy, fz;
@@ -68,9 +70,15 @@ BlobPublishFn make_pointcloud2(rclcpp::Node& node, const std::string& topic, con
         pointcloud_template.fields = {fx, fy, fz};
     }
 
-    return [pub, msg = std::move(pointcloud_template), stride](const uint8_t* data, uint32_t len, const rclcpp::Time& stamp) mutable {
+    return [pub, msg = std::move(pointcloud_template), stride, has_count_trailer](const uint8_t* data, uint32_t len, const rclcpp::Time& stamp) mutable {
+        if (has_count_trailer) {
+            float count;
+            std::memcpy(&count, data + len - 4u, sizeof(count));
+            const uint32_t max_points = (len - 4u) / stride;
+            len = (count >= 0.0f && count < static_cast<float>(max_points) ? static_cast<uint32_t>(count) : max_points) * stride;
+        }
         msg.header.stamp = stamp;
-        msg.width = (stride > 0) ? (len / stride) : 0;
+        msg.width = len / stride;
         msg.row_step = len;
         if (msg.data.size() != len) msg.data.resize(len);
         if (len > 0) std::memcpy(msg.data.data(), data, len);
