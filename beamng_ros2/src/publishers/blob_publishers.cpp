@@ -8,6 +8,8 @@
 #include <beamng_msgs/msg/mesh_sensor_node.hpp>
 #include <beamng_msgs/msg/powertrain_sensor.hpp>
 #include <beamng_msgs/msg/powertrain_sensor_device.hpp>
+#include <beamng_msgs/msg/radar_return.hpp>
+#include <beamng_msgs/msg/radar_scan.hpp>
 #include <beamng_msgs/msg/roads_sensor.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/nav_sat_fix.hpp>
@@ -307,6 +309,35 @@ BlobPublishFn make_mesh(rclcpp::Node& node, const std::string& topic, const Sens
     };
 }
 
+BlobPublishFn make_radar(rclcpp::Node& node, const std::string& topic, const SensorEntry& sensor) {
+    using beamng_msgs::msg::RadarReturn;
+    using beamng_msgs::msg::RadarScan;
+    auto publisher = node.create_publisher<RadarScan>(topic, 10);
+    RadarScan radar_template;
+    radar_template.header.frame_id = frame_or_node(node, sensor.frame_id);
+
+    return [publisher, msg = std::move(radar_template)](const uint8_t* data, uint32_t len, const rclcpp::Time& stamp) mutable {
+        constexpr uint32_t k_return_bytes = 7u * sizeof(float);
+        const uint32_t count = len / k_return_bytes;
+        msg.header.stamp = stamp;
+        msg.returns.resize(count);
+        const uint8_t* src = data;
+        for (uint32_t i = 0; i < count; ++i, src += k_return_bytes) {
+            float fields[7];
+            std::memcpy(fields, src, k_return_bytes);
+            RadarReturn& r = msg.returns[i];
+            r.range = fields[0];
+            r.doppler_velocity = fields[1];
+            r.azimuth = fields[2];
+            r.elevation = fields[3];
+            r.radar_cross_section = fields[4];
+            r.signal_to_noise_ratio = fields[5];
+            r.facing_factor = fields[6];
+        }
+        publisher->publish(msg);
+    };
+}
+
 BlobPublishFn build_blob_publisher(rclcpp::Node& node, const std::string& topic, const SensorEntry& sensor) {
     switch (sensor.layout) {
         case LayoutId::BlobDamage:      return make_damage(node, topic, sensor);
@@ -316,6 +347,7 @@ BlobPublishFn build_blob_publisher(rclcpp::Node& node, const std::string& topic,
         case LayoutId::BlobRoads:       return make_roads(node, topic, sensor);
         case LayoutId::BlobPowertrain:  return make_powertrain(node, topic, sensor);
         case LayoutId::BlobMesh:        return make_mesh(node, topic, sensor);
+        case LayoutId::BlobRadar:       return make_radar(node, topic, sensor);
         default:                        return {};
     }
 }

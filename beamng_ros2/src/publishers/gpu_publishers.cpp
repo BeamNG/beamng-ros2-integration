@@ -5,6 +5,7 @@
 #include <sensor_msgs/msg/point_field.hpp>
 #include <sensor_msgs/msg/range.hpp>
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <stdexcept>
@@ -12,6 +13,9 @@
 namespace bng_ros2 {
 
 namespace {
+
+constexpr uint32_t k_lidar_in_stride = 12u;
+constexpr uint32_t k_lidar_out_stride = 16u;
 
 std::string frame_or_node(rclcpp::Node& node, const std::string& frame) {
     return frame.empty() ? std::string(node.get_name()) : frame;
@@ -48,41 +52,60 @@ BlobPublishFn make_image(rclcpp::Node& node, const std::string& topic, const Sen
     };
 }
 
-/// PointCloud2 from raw shmem (xyz_float32 when `blob_layout.format` is empty or `xyz_float32`).
-BlobPublishFn make_pointcloud2(rclcpp::Node& node, const std::string& topic, const SensorEntry& sensor) {
+/// PointCloud2 combining LiDAR XYZ shmem (float32[3] + trailing count float) and RGB shmem (u8[3]) into x/y/z/bgra.
+LidarPublishFn make_lidar_pointcloud2(rclcpp::Node& node, const std::string& topic, const SensorEntry& sensor) {
     auto pub = node.create_publisher<sensor_msgs::msg::PointCloud2>(topic, 10);
     sensor_msgs::msg::PointCloud2 pointcloud_template;
-    pointcloud_template.header.frame_id = frame_or_node(node, sensor.frame_id);
+    pointcloud_template.header.frame_id = sensor.frame_id.empty() ? std::string("map") : sensor.frame_id;
     pointcloud_template.height = 1;
     pointcloud_template.is_bigendian = false;
     pointcloud_template.is_dense = false;
+    pointcloud_template.point_step = k_lidar_out_stride;
 
-    const uint32_t stride = sensor.blob_layout.point_stride > 0 ? sensor.blob_layout.point_stride : 12u;
-    pointcloud_template.point_step = stride;
-    // The engine stores the LiDAR point count as a float in the last 4 bytes, overflowing point data overwrites it.
-    const bool has_count_trailer = sensor.layout == LayoutId::GpuLidar;
+    sensor_msgs::msg::PointField fx, fy, fz, frgba;
+    fx.name = "x";    fx.offset = 0;  fx.datatype = sensor_msgs::msg::PointField::FLOAT32; fx.count = 1;
+    fy.name = "y";    fy.offset = 4;  fy.datatype = sensor_msgs::msg::PointField::FLOAT32; fy.count = 1;
+    fz.name = "z";    fz.offset = 8;  fz.datatype = sensor_msgs::msg::PointField::FLOAT32; fz.count = 1;
+    frgba.name = "rgba"; frgba.offset = 12; frgba.datatype = sensor_msgs::msg::PointField::UINT32; frgba.count = 1;
+    pointcloud_template.fields = {fx, fy, fz, frgba};
 
-    if (sensor.blob_layout.format.empty() || sensor.blob_layout.format == "xyz_float32") {
-        sensor_msgs::msg::PointField fx, fy, fz;
-        fx.name = "x"; fx.offset = 0; fx.datatype = sensor_msgs::msg::PointField::FLOAT32; fx.count = 1;
-        fy.name = "y"; fy.offset = 4; fy.datatype = sensor_msgs::msg::PointField::FLOAT32; fy.count = 1;
-        fz.name = "z"; fz.offset = 8; fz.datatype = sensor_msgs::msg::PointField::FLOAT32; fz.count = 1;
-        pointcloud_template.fields = {fx, fy, fz};
-    }
+    return [pub, msg = std::move(pointcloud_template)](const uint8_t* pts, uint32_t pts_len,
+                                                       const uint8_t* cols, uint32_t cols_len,
+                                                       const rclcpp::Time& stamp) mutable {
+        if (pts_len < 4u) return;
+        float count_f = 0.0f;
+        std::memcpy(&count_f, pts + pts_len - 4u, sizeof(count_f));
+        const uint32_t max_pts = (pts_len - 4u) / k_lidar_in_stride;
+        const uint32_t point_count = (count_f >= 0.0f && count_f < static_cast<float>(max_pts))
+            ? static_cast<uint32_t>(count_f) : max_pts;
+        const uint32_t colored_count = std::min(point_count, cols ? (cols_len / 3u) : 0u);
 
-    return [pub, msg = std::move(pointcloud_template), stride, has_count_trailer](const uint8_t* data, uint32_t len, const rclcpp::Time& stamp) mutable {
-        if (has_count_trailer) {
-            float count;
-            std::memcpy(&count, data + len - 4u, sizeof(count));
-            const uint32_t max_points = (len - 4u) / stride;
-            len = (count >= 0.0f && count < static_cast<float>(max_points) ? static_cast<uint32_t>(count) : max_points) * stride;
-        }
+        const uint32_t out_bytes = point_count * k_lidar_out_stride;
         msg.header.stamp = stamp;
-        msg.width = len / stride;
-        msg.row_step = len;
-        if (msg.data.size() != len) msg.data.resize(len);
-        if (len > 0) std::memcpy(msg.data.data(), data, len);
+        msg.width = point_count;
+        msg.row_step = out_bytes;
+        if (msg.data.size() != out_bytes) msg.data.resize(out_bytes);
 
+        const uint8_t* src_pts = pts;
+        const uint8_t* src_cols = cols;
+        uint8_t* dst = msg.data.data();
+        for (uint32_t i = 0; i < colored_count; ++i) {
+            std::memcpy(dst, src_pts, k_lidar_in_stride);
+            dst[12] = src_cols[2];
+            dst[13] = src_cols[1];
+            dst[14] = src_cols[0];
+            dst[15] = 255u;
+            src_pts += k_lidar_in_stride;
+            src_cols += 3u;
+            dst += k_lidar_out_stride;
+        }
+        constexpr uint32_t k_white_bgra = 0xFFFFFFFFu;
+        for (uint32_t i = colored_count; i < point_count; ++i) {
+            std::memcpy(dst, src_pts, k_lidar_in_stride);
+            std::memcpy(dst + k_lidar_in_stride, &k_white_bgra, sizeof(k_white_bgra));
+            src_pts += k_lidar_in_stride;
+            dst += k_lidar_out_stride;
+        }
         pub->publish(msg);
     };
 }
@@ -150,17 +173,13 @@ void build_gpu_streams(rclcpp::Node& node, GpuSensor& gpu, const SensorEntry& se
             ? sensor.blob_layout.max_bytes : 64u * 1024u * 1024u;
         GpuStream points;
         points.byte_size = pointcloud_bytes;
-        points.publish_fn = make_pointcloud2(node, topic, sensor);
+        points.role = "points";
+        GpuStream colours;
+        colours.byte_size = (pointcloud_bytes / k_lidar_in_stride) * 3u;
+        colours.role = "lidar_colour";
         gpu.streams.push_back(std::move(points));
-        return;
-    }
-
-    else if (sensor.layout == LayoutId::GpuRadar) {
-        GpuStream stream;
-        stream.byte_size = sensor.blob_layout.max_bytes > 0
-            ? sensor.blob_layout.max_bytes : 4u * 1024u * 1024u;
-        stream.publish_fn = make_pointcloud2(node, topic, sensor);
-        gpu.streams.push_back(std::move(stream));
+        gpu.streams.push_back(std::move(colours));
+        gpu.lidar_publish_fn = make_lidar_pointcloud2(node, topic, sensor);
         return;
     }
 

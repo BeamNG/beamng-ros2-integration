@@ -20,9 +20,9 @@ enum class LayoutId {
     BlobRoads,
     BlobPowertrain,
     BlobMesh,
+    BlobRadar,
     GpuCamera,
     GpuLidar,
-    GpuRadar,
     GpuUltrasonic,
 };
 
@@ -38,9 +38,9 @@ inline LayoutId parse_layout_id(std::string_view s) {
     if (s == "blob_roads")        return LayoutId::BlobRoads;
     if (s == "blob_powertrain")   return LayoutId::BlobPowertrain;
     if (s == "blob_mesh")         return LayoutId::BlobMesh;
+    if (s == "blob_radar")        return LayoutId::BlobRadar;
     if (s == "gpu_camera")        return LayoutId::GpuCamera;
     if (s == "gpu_lidar")         return LayoutId::GpuLidar;
-    if (s == "gpu_radar")         return LayoutId::GpuRadar;
     if (s == "gpu_ultrasonic")    return LayoutId::GpuUltrasonic;
     return LayoutId::Invalid;
 }
@@ -54,7 +54,6 @@ inline SensorCategory category_for_layout(LayoutId layout) {
             return SensorCategory::Scalar;
         case LayoutId::GpuCamera:
         case LayoutId::GpuLidar:
-        case LayoutId::GpuRadar:
         case LayoutId::GpuUltrasonic:
             return SensorCategory::Gpu;
         default:

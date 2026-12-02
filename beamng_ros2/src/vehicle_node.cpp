@@ -35,6 +35,15 @@ inline void spin_until(std::chrono::steady_clock::time_point deadline) {
     }
 }
 
+// Retry opening the shmem on each publish tick until it succeeds.
+// The engine may create the segment asynchronously after sensor creation.
+inline bool ensure_stream_open(GpuStream& stream) {
+    if (!stream.reader.is_open() && !stream.shared_memory_name.empty()) {
+        stream.reader.open(stream.shared_memory_name, stream.byte_size);
+    }
+    return stream.reader.is_open();
+}
+
 }  // namespace
 
 VehicleNode::VehicleNode(const std::string& name)
@@ -323,15 +332,23 @@ void VehicleNode::publish_loop() {
         for (auto& gpu : gpu_sensors_) {
             if (gpu.min_publish_interval.count() > 0 &&
                 steady_now - gpu.last_publish < gpu.min_publish_interval) continue;
+            if (gpu.lidar_publish_fn && gpu.streams.size() >= 2) {
+                auto& pts_stream = gpu.streams[0];
+                auto& col_stream = gpu.streams[1];
+                if (ensure_stream_open(pts_stream)) {
+                    const bool has_col = ensure_stream_open(col_stream);
+                    gpu.lidar_publish_fn(
+                        pts_stream.reader.data(), pts_stream.byte_size,
+                        has_col ? col_stream.reader.data() : nullptr,
+                        has_col ? col_stream.byte_size : 0u,
+                        stamp_now);
+                    gpu.last_publish = steady_now;
+                }
+                continue;
+            }
             bool any = false;
             for (auto& stream : gpu.streams) {
-                if (!stream.publish_fn) continue;
-                // Retry opening the shmem on each publish tick until it succeeds.
-                // The engine may create the segment asynchronously after sensor creation.
-                if (!stream.reader.is_open() && !stream.shared_memory_name.empty()) {
-                    stream.reader.open(stream.shared_memory_name, stream.byte_size);
-                }
-                if (!stream.reader.is_open()) continue;
+                if (!stream.publish_fn || !ensure_stream_open(stream)) continue;
                 const uint8_t* shm = stream.reader.data();
                 if (stream.needs_rgb_conversion) {
                     const std::size_t pixels = static_cast<std::size_t>(stream.width) * stream.height;
