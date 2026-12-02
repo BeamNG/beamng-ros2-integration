@@ -28,6 +28,7 @@ using StringValues = std::vector<std::string>;
 
 using ScalarPublishFn = std::function<void(const ScalarValues&, const StringValues&, const rclcpp::Time&)>;
 using BlobPublishFn   = std::function<void(const uint8_t*, uint32_t, const rclcpp::Time&)>;
+using LidarPublishFn  = std::function<void(const uint8_t*, uint32_t, const uint8_t*, uint32_t, const rclcpp::Time&)>;
 
 struct ScalarPublisherBuild {
     ScalarPublishFn publish_fn;
@@ -51,6 +52,7 @@ struct GpuStream {
 
 struct GpuSensor {
     std::vector<GpuStream> streams;
+    LidarPublishFn lidar_publish_fn;
     std::chrono::nanoseconds min_publish_interval{0};
     std::chrono::steady_clock::time_point last_publish{std::chrono::steady_clock::now()};
 };

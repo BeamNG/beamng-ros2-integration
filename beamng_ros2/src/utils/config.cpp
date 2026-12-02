@@ -17,6 +17,7 @@ uint32_t default_max_bytes_for(LayoutId layout, const BlobLayoutSpec& blob_layou
         case LayoutId::BlobDamage:      return 65536;
         case LayoutId::BlobPowertrain:  return 65536;
         case LayoutId::BlobMesh:        return 64u * 1024u * 1024u;
+        case LayoutId::BlobRadar:       return 4u * 1024u * 1024u;
         case LayoutId::GpuCamera:       return blob_layout.width * blob_layout.height * 4u;
         default:                        return 0;
     }
