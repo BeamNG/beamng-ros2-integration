@@ -1,5 +1,7 @@
 #include "api.h"
 
+#include <exception>
+#include <iostream>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -23,7 +25,15 @@ BNG_ROS2_API int bngros2_init_vehicle_node(uint32_t id, const char* name) {
     if (g_nodes.count(id)) {
         return 0;
     }
-    g_nodes[id] = std::make_unique<bng_ros2::VehicleNode>(nm);
+    try {
+        g_nodes.emplace(id, std::make_unique<bng_ros2::VehicleNode>(nm));
+    } catch (const std::exception& e) {
+        std::cerr << "[ROS2] bngros2_init_vehicle_node failed for \"" << nm << "\": " << e.what() << "\n";
+        return 0;
+    } catch (...) {
+        std::cerr << "[ROS2] bngros2_init_vehicle_node failed for \"" << nm << "\".\n";
+        return 0;
+    }
     return 1;
 }
 

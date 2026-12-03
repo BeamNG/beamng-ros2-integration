@@ -111,6 +111,7 @@ local ros = extensions.tech_ros_ROS2Api
 ros.loadBridge('ros2_windows_humble')
 
 local vid = be:getPlayerVehicleID(0)
+ros.setNodeName(vid, 'ego_vehicle') -- optional, omit or pass nil to use bng<vehicleId>
 
 -- Scalar sensors. `fields` is a subset of the type's catalog; omit it to publish every field.
 local _, electricsId = ros.addSensor(vid, 'Electrics', {
@@ -129,7 +130,7 @@ local _, lidarId = ros.addSensor(vid, 'Lidar', {
 -- Nothing above is published until the node starts, later edits apply on the next start.
 ros.start(vid)
 
--- Topics are /bng<vehicleId>/<sensorId>, for example /bng1234/Electrics_1
+-- Topics are /<vehicleNamespace>/<sensorId>, for example /ego_vehicle/Electrics_1
 print(ros.getTopicName(vid, electricsId))
 print(ros.getTopicName(vid, lidarId))
 ```
@@ -176,9 +177,9 @@ Functions that fail return `false` plus an error string, and log the same messag
 | `stop(vehicleId)`                    | Stop the node. Teardown is asynchronous: a `start` issued while it is in progress is queued, not dropped. `isStopping(vehicleId)` reports that wait. |
 | `startAll()` / `stopAll()`           | Start every vehicle that has sensors, or stop every running node. Both return a count.                                                               |
 | `isNodeActive(vehicleId)`            | Whether the node is currently publishing.                                                                                                            |
-| `getNodeName(vehicleId)`             | `bng<vehicleId>`, also the default `frame_id`.                                                                                                       |
-| `getNodeNamespace(vehicleId)`        | `/bng<vehicleId>`.                                                                                                                                   |
-| `getTopicName(vehicleId, sensorId)`  | `/bng<vehicleId>/<sensorId>`.                                                                                                                        |
+| `getNodeName(vehicleId)`             | The custom node name when set; otherwise `bng<vehicleId>`. Also the default `frame_id`.                                                             |
+| `setNodeName(vehicleId, name)`       | Set a custom single-segment ROS 2 node name used as the vehicle namespace. `nil` restores the default.                                                |
+| `getTopicName(vehicleId, sensorId)`  | `/<nodeName>/<sensorId>`.                                                                                                                            |
 | `listVehicles()`                     | Ids of the vehicles currently in the scene.                                                                                                          |
 | `listVehiclesInfo()`                 | Id, name, jbeam, whether its node is running, and how many sensors it has.                                                                           |
 
@@ -219,7 +220,7 @@ Functions that fail return `false` plus an error string, and log the same messag
 
 | Function                      | Description                                                                                                                                                                                                 |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getStatus(vehicleId)`        | Node name, namespace, bridge path, and one entry per published sensor with its topic and rate. While the node is stopped it reports what the next `start` would publish, including any validation problems. |
+| `getStatus(vehicleId)`        | Node name, bridge path, and one entry per published sensor with its topic and rate. While the node is stopped it reports what the next `start` would publish, including any validation problems. |
 | `getAllStatus()`              | `getStatus` for every vehicle in the scene.                                                                                                                                                                 |
 | `getEngineSensors(vehicleId)` | Engine-side sensors currently created for the vehicle.                                                                                                                                                      |
 
@@ -245,6 +246,7 @@ bng.scenario.start()
 
 # A bare name is resolved against Bin64 / BinLinux and the platform extension is appended.
 bng.ros2.load_bridge("ros2_windows_humble")
+bng.ros2.set_node_name(vehicle, "ego_vehicle")  # optional, omit or pass None to use bng<vehicleId>
 
 electrics_id = bng.ros2.add_sensor(
     vehicle,
@@ -293,8 +295,9 @@ Methods that fail raise a BeamNGpy `BNGError` with the error string returned by 
 | `start_all()` / `stop_all()`         | Start every configured vehicle, or stop every running node. Returns a count. |
 | `is_node_active(vehicle)`            | Whether the vehicle node is currently publishing.                            |
 | `is_stopping(vehicle)`               | Whether node teardown is still pending.                                      |
-| `get_node_name(vehicle)`             | `bng<vehicleId>`, also the default `frame_id`.                               |
-| `get_topic_name(vehicle, sensor_id)` | `/bng<vehicleId>/<sensorId>`.                                                |
+| `get_node_name(vehicle)`             | The custom node name when set; otherwise `bng<vehicleId>`. Also the default `frame_id`. |
+| `set_node_name(vehicle, name)`       | Set a custom single-segment ROS 2 node name. `None` restores the default.     |
+| `get_topic_name(vehicle, sensor_id)` | `/<nodeName>/<sensorId>`.                                                     |
 | `list_vehicles()`                    | Vehicle names, jbeam, ROS active state and sensor count.                     |
 
 
