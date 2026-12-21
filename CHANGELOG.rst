@@ -1,6 +1,12 @@
 Changelog
 =========
 
+Version 1.8.0
+-------------
+- Updated compatibility for BeamNG.tech 0.41 and the reworked Mesh sensor.
+- Adapted ``MeshPublisher`` to the new dict-based Mesh sensor output (``mass``, ``pos``, ``vel``, ``force``), resolving node ``part_origin`` values from the sensor catalog.
+- Handled batched Mesh sensor readings by selecting the latest sample, and sorted beam and node keys for stable ordering.
+
 Version 1.7.0
 -------------
 - Updated compatibility for BeamNG.tech 0.40 and BeamNGpy 1.37.

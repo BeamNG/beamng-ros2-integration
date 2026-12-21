@@ -75,7 +75,9 @@
     }
   },
   "mesh": {
-    "default": {}
+    "default": {
+      "is_send_immediately": true
+    }
   },
   "powertrain": {
     "default": {
