@@ -125,6 +125,7 @@ Running the BeamNG ROS 2 integration requires three individual software componen
 
 | BeamNG.tech | BeamNGpy | BeamNG ROS2 Integration |
 |-------------|----------|-------------------------|
+| 0.41        | 1.38     |  1.8.0                  |
 | 0.40        | 1.37     |  1.7.0                  |
 | 0.39        | 1.36     |  1.6.0                  |
 | 0.38        | 1.35.1   |  1.5.0                  |
@@ -133,7 +134,6 @@ Running the BeamNG ROS 2 integration requires three individual software componen
 | 0.35        | 1.32     |  1.3.0                  |
 | 0.34        | 1.31     |  1.2.0                  |
 | 0.33        | 1.30     |  1.1.0                  |
-| 0.32        | 1.29     |  1.0.0                  |
 
 ## Troubleshooting
 

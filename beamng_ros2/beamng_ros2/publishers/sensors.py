@@ -574,32 +574,37 @@ class MeshPublisher(AutoSensorPublisher):
         return msgs.MeshSensor
 
     @staticmethod
-    def _node_to_msg(node: Dict[str, Any]) -> msgs.MeshSensorNode:
-        if len(node) >= len(sensors.Mesh.DATA_KEYS):
-            part_origin = node[sensors.Mesh.DATA_KEYS["partOrigin"]]
-        else:
-            part_origin = ""
+    def _node_to_msg(
+        node: Dict[str, Any], part_origin: str = ""
+    ) -> msgs.MeshSensorNode:
         return msgs.MeshSensorNode(
             part_origin=part_origin,
-            mass=node[sensors.Mesh.DATA_KEYS["mass"]],
-            pos=xyz_to_point(**node[sensors.Mesh.DATA_KEYS["pos"]]),
-            vel=xyz_to_vec3(**node[sensors.Mesh.DATA_KEYS["vel"]]),
-            force=xyz_to_vec3(**node[sensors.Mesh.DATA_KEYS["force"]]),
+            mass=float(node["mass"]),
+            pos=xyz_to_point(**node["pos"]),
+            vel=xyz_to_vec3(**node["vel"]),
+            force=xyz_to_vec3(**node["force"]),
         )
 
     def get_data(self, time: Time) -> msgs.MeshSensor:
         data = self.poll()
-        if len(data) == 0:
+        if not data:
             return None
-        msg = msgs.MeshSensor(
+        if "nodes" not in data:
+            data = data[max(data)]
+        catalog_nodes = self.sensor.nodes
+        return msgs.MeshSensor(
             header=self._make_header(time, self.vehicle.vid),
-            beam_stresses=[data["beams"][float(i)] for i in range(len(data["beams"]))],
+            beam_stresses=[
+                float(data["beams"][cid]) for cid in sorted(data["beams"])
+            ],
             nodes=[
-                self._node_to_msg(data["nodes"][float(i)])
-                for i in range(len(data["nodes"]))
+                self._node_to_msg(
+                    data["nodes"][nid],
+                    catalog_nodes.get(nid, {}).get("part", ""),
+                )
+                for nid in sorted(data["nodes"])
             ],
         )
-        return msg
 
 
 class PowertrainSensorPublisher(AutoSensorPublisher):
