@@ -345,6 +345,8 @@ The BeamNG ROS2 integration is compatible with the following ROS2 distributions 
 | Lyrical Luth      | Yes             | No                       | Not officially supported | Yes          |
 
 
+*Note : Only CycloneDDS is officially supported by the BeamNG ROS2 C++, other DDS may work but may also face instabilities and crashes*
+
 **Important : We strongly discourage the use of Windows Subsystem for Linux (WSL) for the BeamNG ROS2 integration due to important performance limitations.**
 
 *Note : Other operating systems may work, but are not officially supported.*
